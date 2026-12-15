@@ -77,4 +77,21 @@ router.beforeEach(async (to) => {
   return true
 })
 
+// Auto-recover once when a stale tab tries to lazy-load an old chunk hash after a new deploy
+router.onError((error, to) => {
+  const message = error instanceof Error ? error.message : String(error)
+  if (
+    message.includes('Failed to fetch dynamically imported module') ||
+    message.includes('Importing a module script failed')
+  ) {
+    const reloadKey = 'orderflow_chunk_reload'
+    if (!sessionStorage.getItem(reloadKey)) {
+      sessionStorage.setItem(reloadKey, '1')
+      window.location.assign(to.fullPath)
+      return
+    }
+    sessionStorage.removeItem(reloadKey)
+  }
+})
+
 export default router
