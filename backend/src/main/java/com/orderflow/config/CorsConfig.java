@@ -14,12 +14,20 @@ public class CorsConfig {
     @Bean
     public CorsConfigurationSource corsConfigurationSource(AppProperties properties) {
         CorsConfiguration config = new CorsConfiguration();
-        List<String> origins = properties.cors() != null && properties.cors().allowedOrigins() != null
+        List<String> rawOrigins = properties.cors() != null && properties.cors().allowedOrigins() != null
                 ? properties.cors().allowedOrigins()
-                : List.of("http://localhost:5173");
-        config.setAllowedOrigins(origins);
+                : List.of();
+        List<String> normalizedOrigins = rawOrigins.stream()
+                .filter(origin -> origin != null && !origin.isBlank())
+                .map(origin -> origin.trim().replaceAll("/+$", ""))
+                .filter(origin -> !origin.isEmpty())
+                .toList();
+        if (normalizedOrigins.isEmpty()) {
+            normalizedOrigins = List.of("http://localhost:5173", "http://localhost:3000");
+        }
+        config.setAllowedOriginPatterns(normalizedOrigins);
         config.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
-        config.setAllowedHeaders(List.of("Authorization", "Content-Type", "Accept"));
+        config.setAllowedHeaders(List.of("*"));
         config.setAllowCredentials(true);
         config.setMaxAge(3600L);
 

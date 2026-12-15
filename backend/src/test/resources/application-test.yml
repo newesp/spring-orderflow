@@ -15,6 +15,10 @@ spring:
       schema-locations: classpath:test-schema.sql
 
 app:
+  cors:
+    allowed-origins:
+      - "https://spring-orderflow.vercel.app/"
+      - "https://*.vercel.app"
   jwt:
     secret: test-secret-key-for-orderflow-jwt-signing-at-least-32-bytes
     expiration-seconds: 3600
