@@ -1,0 +1,14 @@
+.env
+.env.local
+.DS_Store
+*.log
+
+# Backend (Maven / Java)
+backend/target/
+backend/.idea/
+backend/*.iml
+
+# Frontend (Node / Vite)
+frontend/node_modules/
+frontend/dist/
+*.tsbuildinfo

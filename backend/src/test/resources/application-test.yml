@@ -1,0 +1,29 @@
+spring:
+  datasource:
+    url: jdbc:h2:mem:orderflow;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1
+    driver-class-name: org.h2.Driver
+    username: sa
+    password:
+  jpa:
+    hibernate:
+      ddl-auto: none
+  flyway:
+    enabled: false
+  sql:
+    init:
+      mode: always
+      schema-locations: classpath:test-schema.sql
+
+app:
+  jwt:
+    secret: test-secret-key-for-orderflow-jwt-signing-at-least-32-bytes
+    expiration-seconds: 3600
+  admin:
+    demo:
+      enabled: true
+      email: demo@example.com
+      password: demo-password-123
+  supabase:
+    url: https://demo-project.supabase.co
+  webhook:
+    url: ""
