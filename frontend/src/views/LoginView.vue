@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { KeyRound, Lock, Mail } from 'lucide-vue-next'
 import { useAuthStore } from '@/stores/auth'
-import { extractErrorMessage } from '@/lib/http'
+import { extractErrorMessage, http } from '@/lib/http'
 
 const auth = useAuthStore()
 const router = useRouter()
@@ -14,11 +14,23 @@ const email = ref('demo@example.com')
 const password = ref('demo1234')
 const supabaseToken = ref('')
 const loading = ref(false)
+const slowColdStart = ref(false)
 const errorMessage = ref('')
+
+// Pre-warm Render free tier instance as soon as the login page opens
+onMounted(() => {
+  http.get('/actuator/health', { timeout: 120000 }).catch(() => {
+    // Ignore errors; login request will surface any real connectivity problem
+  })
+})
 
 async function handleSubmit() {
   errorMessage.value = ''
   loading.value = true
+  slowColdStart.value = false
+  const coldStartTimer = window.setTimeout(() => {
+    slowColdStart.value = true
+  }, 4000)
   try {
     if (mode.value === 'demo') {
       await auth.loginWithDemo(email.value.trim(), password.value)
@@ -30,7 +42,9 @@ async function handleSubmit() {
   } catch (err) {
     errorMessage.value = extractErrorMessage(err, 'Authentication failed')
   } finally {
+    window.clearTimeout(coldStartTimer)
     loading.value = false
+    slowColdStart.value = false
   }
 }
 </script>
@@ -127,6 +141,13 @@ async function handleSubmit() {
         >
           {{ loading ? 'Signing in...' : 'Sign In' }}
         </button>
+
+        <p
+          v-if="slowColdStart"
+          class="text-center text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2"
+        >
+          Waking up Spring Boot on Render Free tier... first request after idle can take 30–60s.
+        </p>
       </form>
 
       <p v-if="mode === 'demo'" class="mt-5 text-center text-xs text-slate-500">
