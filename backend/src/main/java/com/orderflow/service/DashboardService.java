@@ -38,24 +38,39 @@ public class DashboardService {
 
     @Transactional(readOnly = true)
     public DashboardMetricsResponse getMetrics() {
-        long totalProducts = productRepository.count();
-        long activeProducts = productRepository.countByActiveTrue();
+        ProductRepository.ProductStats productStats = productRepository.fetchProductStats();
+        long totalProducts = productStats != null ? productStats.getTotalProducts() : 0L;
+        long activeProducts = productStats != null ? productStats.getActiveProducts() : 0L;
         long totalCustomers = profileRepository.countByRole("customer");
 
-        long totalOrders = orderRepository.count();
-        long pendingOrders = orderRepository.countByStatus(OrderStatus.PENDING);
-        long processingOrders = orderRepository.countByStatus(OrderStatus.PROCESSING);
-        long receivedOrders = orderRepository.countByStatus(OrderStatus.RECEIVED);
-        long completedOrders = orderRepository.countByStatus(OrderStatus.COMPLETED);
-        long cancelledOrders = orderRepository.countByStatus(OrderStatus.CANCELLED);
+        OrderRepository.OrderDashboardStats orderStats = orderRepository.fetchDashboardStats(
+                OrderStatus.PENDING,
+                OrderStatus.PROCESSING,
+                OrderStatus.RECEIVED,
+                OrderStatus.COMPLETED,
+                OrderStatus.CANCELLED,
+                CustomerService.REVENUE_STATUSES
+        );
 
-        long totalRevenue = orderRepository.sumTotalByStatusIn(CustomerService.REVENUE_STATUSES);
+        long totalOrders = orderStats != null ? orderStats.getTotalOrders() : 0L;
+        long pendingOrders = orderStats != null ? orderStats.getPendingOrders() : 0L;
+        long processingOrders = orderStats != null ? orderStats.getProcessingOrders() : 0L;
+        long receivedOrders = orderStats != null ? orderStats.getReceivedOrders() : 0L;
+        long completedOrders = orderStats != null ? orderStats.getCompletedOrders() : 0L;
+        long cancelledOrders = orderStats != null ? orderStats.getCancelledOrders() : 0L;
+        long totalRevenue = orderStats != null ? orderStats.getTotalRevenue() : 0L;
 
-        List<Order> recent = orderRepository.findAllByOrderByCreatedAtDesc(PageRequest.of(0, 6));
-        Map<UUID, CustomerView> customerMap = orderService.loadCustomerMap(recent);
-        List<OrderResponse> recentOrders = recent.stream()
-                .map(o -> orderService.toOrderResponse(o, customerMap.get(o.getUserId())))
-                .toList();
+        List<UUID> recentOrderIds = orderRepository.findRecentOrderIds(PageRequest.of(0, 6));
+        List<OrderResponse> recentOrders;
+        if (recentOrderIds.isEmpty()) {
+            recentOrders = List.of();
+        } else {
+            List<Order> recent = orderRepository.findWithItemsByIdInOrderByCreatedAtDesc(recentOrderIds);
+            Map<UUID, CustomerView> customerMap = orderService.loadCustomerMap(recent);
+            recentOrders = recent.stream()
+                    .map(o -> orderService.toOrderResponse(o, customerMap.get(o.getUserId())))
+                    .toList();
+        }
 
         return new DashboardMetricsResponse(
                 totalProducts,

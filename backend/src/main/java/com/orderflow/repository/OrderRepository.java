@@ -29,13 +29,41 @@ public interface OrderRepository extends JpaRepository<Order, UUID>, JpaSpecific
     @EntityGraph(attributePaths = "orderItems")
     List<Order> findByUserIdOrderByCreatedAtDesc(UUID userId);
 
+    @Query("SELECT o.id FROM Order o ORDER BY o.createdAt DESC")
+    List<UUID> findRecentOrderIds(Pageable pageable);
+
     @EntityGraph(attributePaths = "orderItems")
-    List<Order> findAllByOrderByCreatedAtDesc(Pageable pageable);
+    @Query("SELECT o FROM Order o WHERE o.id IN :ids ORDER BY o.createdAt DESC")
+    List<Order> findWithItemsByIdInOrderByCreatedAtDesc(@Param("ids") Collection<UUID> ids);
 
-    long countByStatus(OrderStatus status);
+    @Query("""
+            SELECT COUNT(o) AS totalOrders,
+                   COALESCE(SUM(CASE WHEN o.status = :pending THEN 1L ELSE 0L END), 0L) AS pendingOrders,
+                   COALESCE(SUM(CASE WHEN o.status = :processing THEN 1L ELSE 0L END), 0L) AS processingOrders,
+                   COALESCE(SUM(CASE WHEN o.status = :received THEN 1L ELSE 0L END), 0L) AS receivedOrders,
+                   COALESCE(SUM(CASE WHEN o.status = :completed THEN 1L ELSE 0L END), 0L) AS completedOrders,
+                   COALESCE(SUM(CASE WHEN o.status = :cancelled THEN 1L ELSE 0L END), 0L) AS cancelledOrders,
+                   COALESCE(SUM(CASE WHEN o.status IN :revenueStatuses THEN o.total ELSE 0L END), 0L) AS totalRevenue
+            FROM Order o
+            """)
+    OrderDashboardStats fetchDashboardStats(
+            @Param("pending") OrderStatus pending,
+            @Param("processing") OrderStatus processing,
+            @Param("received") OrderStatus received,
+            @Param("completed") OrderStatus completed,
+            @Param("cancelled") OrderStatus cancelled,
+            @Param("revenueStatuses") Collection<OrderStatus> revenueStatuses
+    );
 
-    @Query("SELECT COALESCE(SUM(o.total), 0) FROM Order o WHERE o.status IN :statuses")
-    long sumTotalByStatusIn(@Param("statuses") Collection<OrderStatus> statuses);
+    interface OrderDashboardStats {
+        long getTotalOrders();
+        long getPendingOrders();
+        long getProcessingOrders();
+        long getReceivedOrders();
+        long getCompletedOrders();
+        long getCancelledOrders();
+        long getTotalRevenue();
+    }
 
     @Query("""
             SELECT o.userId AS userId,
