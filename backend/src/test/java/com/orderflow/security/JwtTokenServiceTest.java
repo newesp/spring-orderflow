@@ -31,10 +31,18 @@ class JwtTokenServiceTest {
         );
 
         String jwt = tokenService.issueToken(original);
+        String secondJwt = tokenService.issueToken(original);
         Optional<AdminPrincipal> parsed = tokenService.parseToken(jwt);
+        Optional<JwtTokenService.ParsedToken> details = tokenService.parseTokenDetails(jwt);
+        Optional<JwtTokenService.ParsedToken> secondDetails = tokenService.parseTokenDetails(secondJwt);
 
         assertThat(parsed).isPresent();
         assertThat(parsed.get()).isEqualTo(original);
+        assertThat(details).isPresent();
+        assertThat(details.get().jti()).isNotBlank();
+        assertThat(details.get().expiresAt()).isNotNull();
+        assertThat(secondDetails).isPresent();
+        assertThat(secondDetails.get().jti()).isNotEqualTo(details.get().jti());
     }
 
     @Test

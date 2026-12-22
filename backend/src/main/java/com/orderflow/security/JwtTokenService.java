@@ -12,6 +12,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.Date;
 import java.util.Optional;
+import java.util.UUID;
 
 @Service
 public class JwtTokenService {
@@ -37,6 +38,7 @@ public class JwtTokenService {
         Instant exp = now.plusSeconds(expirationSeconds);
 
         return Jwts.builder()
+                .id(UUID.randomUUID().toString())
                 .issuer(ISSUER)
                 .subject(principal.id())
                 .claim("email", principal.email())
@@ -50,6 +52,10 @@ public class JwtTokenService {
     }
 
     public Optional<AdminPrincipal> parseToken(String token) {
+        return parseTokenDetails(token).map(ParsedToken::principal);
+    }
+
+    public Optional<ParsedToken> parseTokenDetails(String token) {
         try {
             Claims claims = Jwts.parser()
                     .verifyWith(signingKey)
@@ -63,17 +69,21 @@ public class JwtTokenService {
                 return Optional.empty();
             }
 
-            return Optional.of(new AdminPrincipal(
+            AdminPrincipal principal = new AdminPrincipal(
                     id,
                     claims.get("email", String.class),
                     claims.get("name", String.class),
                     claims.get("role", String.class),
                     Boolean.TRUE.equals(claims.get("is_demo", Boolean.class))
-            ));
+            );
+            Instant expiresAt = claims.getExpiration() != null ? claims.getExpiration().toInstant() : null;
+            return Optional.of(new ParsedToken(principal, claims.getId(), expiresAt));
         } catch (JwtException | IllegalArgumentException ex) {
             return Optional.empty();
         }
     }
+
+    public record ParsedToken(AdminPrincipal principal, String jti, Instant expiresAt) {}
 
     public long getExpirationSeconds() {
         return expirationSeconds;

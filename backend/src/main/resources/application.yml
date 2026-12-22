@@ -21,6 +21,11 @@ spring:
     enabled: true
     baseline-on-migrate: true
     locations: classpath:db/migration
+  data:
+    redis:
+      url: ${REDIS_URL:redis://localhost:6379}
+      timeout: ${REDIS_TIMEOUT:2s}
+      connect-timeout: ${REDIS_CONNECT_TIMEOUT:2s}
   jackson:
     property-naming-strategy: SNAKE_CASE
     default-property-inclusion: non_null
@@ -33,6 +38,9 @@ management:
   endpoint:
     health:
       show-details: when_authorized
+  health:
+    redis:
+      enabled: ${REDIS_ENABLED:false}
 
 springdoc:
   api-docs:
@@ -58,3 +66,9 @@ app:
   webhook:
     url: ${DEMO_WEBHOOK_URL:}
     timeout-ms: 3000
+  redis:
+    enabled: ${REDIS_ENABLED:false}
+    dashboard-cache-ttl-seconds: ${DASHBOARD_CACHE_TTL_SECONDS:60}
+    rate-limit:
+      login-max-requests: ${LOGIN_RATE_LIMIT_MAX_REQUESTS:10}
+      login-window-seconds: ${LOGIN_RATE_LIMIT_WINDOW_SECONDS:60}

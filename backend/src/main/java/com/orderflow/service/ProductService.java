@@ -32,10 +32,16 @@ public class ProductService {
 
     private final ProductRepository productRepository;
     private final IntegrationService integrationService;
+    private final DashboardCacheInvalidator dashboardCacheInvalidator;
 
-    public ProductService(ProductRepository productRepository, IntegrationService integrationService) {
+    public ProductService(
+            ProductRepository productRepository,
+            IntegrationService integrationService,
+            DashboardCacheInvalidator dashboardCacheInvalidator
+    ) {
         this.productRepository = productRepository;
         this.integrationService = integrationService;
+        this.dashboardCacheInvalidator = dashboardCacheInvalidator;
     }
 
     @Transactional(readOnly = true)
@@ -95,6 +101,7 @@ public class ProductService {
         product.setDigitalFilePath(request.digitalFilePath());
 
         Product saved = productRepository.save(product);
+        dashboardCacheInvalidator.evictAfterCommit();
         return ProductResponse.from(saved);
     }
 
@@ -137,6 +144,7 @@ public class ProductService {
 
         Product saved = productRepository.save(product);
         integrationService.handleProductUpdated(saved.getId().toString(), changes);
+        dashboardCacheInvalidator.evictAfterCommit();
         return ProductResponse.from(saved);
     }
 
@@ -148,6 +156,7 @@ public class ProductService {
         productRepository.save(product);
 
         integrationService.handleProductUpdated(product.getId().toString(), Map.of("active", newActive));
+        dashboardCacheInvalidator.evictAfterCommit();
 
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("id", product.getId());
@@ -162,6 +171,7 @@ public class ProductService {
         }
         Product product = findOrThrow(id);
         productRepository.delete(product);
+        dashboardCacheInvalidator.evictAfterCommit();
     }
 
     private Product findOrThrow(UUID id) {

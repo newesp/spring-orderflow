@@ -9,10 +9,17 @@ spring:
       ddl-auto: none
   flyway:
     enabled: false
+  cache:
+    type: none
   sql:
     init:
       mode: always
       schema-locations: classpath:test-schema.sql
+
+management:
+  health:
+    redis:
+      enabled: false
 
 app:
   cors:
@@ -31,3 +38,9 @@ app:
     url: https://demo-project.supabase.co
   webhook:
     url: ""
+  redis:
+    enabled: false
+    dashboard-cache-ttl-seconds: 60
+    rate-limit:
+      login-max-requests: 10
+      login-window-seconds: 60

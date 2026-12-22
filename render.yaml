@@ -34,3 +34,13 @@ services:
         sync: false
       - key: DEMO_WEBHOOK_URL
         sync: false
+      - key: REDIS_ENABLED
+        value: "false"
+      - key: REDIS_URL
+        sync: false
+      - key: DASHBOARD_CACHE_TTL_SECONDS
+        value: "60"
+      - key: LOGIN_RATE_LIMIT_MAX_REQUESTS
+        value: "10"
+      - key: LOGIN_RATE_LIMIT_WINDOW_SECONDS
+        value: "60"

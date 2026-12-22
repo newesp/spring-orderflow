@@ -1,5 +1,6 @@
 package com.orderflow.service;
 
+import com.orderflow.config.CacheNames;
 import com.orderflow.domain.entity.CustomerView;
 import com.orderflow.domain.entity.Order;
 import com.orderflow.domain.enums.OrderStatus;
@@ -8,6 +9,7 @@ import com.orderflow.dto.order.OrderResponse;
 import com.orderflow.repository.OrderRepository;
 import com.orderflow.repository.ProductRepository;
 import com.orderflow.repository.ProfileRepository;
+import org.springframework.cache.annotation.Cacheable;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -36,6 +38,7 @@ public class DashboardService {
         this.orderService = orderService;
     }
 
+    @Cacheable(cacheNames = CacheNames.DASHBOARD_METRICS, key = "'" + CacheNames.DASHBOARD_SUMMARY_KEY + "'", sync = true)
     @Transactional(readOnly = true)
     public DashboardMetricsResponse getMetrics() {
         ProductRepository.ProductStats productStats = productRepository.fetchProductStats();

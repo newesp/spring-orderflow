@@ -34,15 +34,18 @@ public class OrderService {
     private final OrderRepository orderRepository;
     private final CustomerViewRepository customerViewRepository;
     private final IntegrationService integrationService;
+    private final DashboardCacheInvalidator dashboardCacheInvalidator;
 
     public OrderService(
             OrderRepository orderRepository,
             CustomerViewRepository customerViewRepository,
-            IntegrationService integrationService
+            IntegrationService integrationService,
+            DashboardCacheInvalidator dashboardCacheInvalidator
     ) {
         this.orderRepository = orderRepository;
         this.customerViewRepository = customerViewRepository;
         this.integrationService = integrationService;
+        this.dashboardCacheInvalidator = dashboardCacheInvalidator;
     }
 
     @Transactional(readOnly = true)
@@ -123,6 +126,8 @@ public class OrderService {
         String fromStr = currentStatus.getValue();
         String toStr = targetStatus.getValue();
         int total = saved.getTotal() != null ? saved.getTotal() : 0;
+
+        dashboardCacheInvalidator.evictAfterCommit();
 
         if (TransactionSynchronizationManager.isSynchronizationActive()) {
             TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
