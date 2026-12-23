@@ -17,28 +17,49 @@ Retail Order & Catalog Management Admin System built with **Spring Boot 3 (Java 
                           | HTTPS REST API (Bearer JWT)
                           v
 +---------------------------------------------------+
-|   Backend: Spring Boot 3.4 + Java 17 (Docker)     |   Hosted on Render
+|   Backend: Spring Boot 3.4 + Java 17 (Docker)     |   Hosted on Render (Singapore)
 |   - Spring Security 6 (HS256 JWT + Supabase JWKS) |
 |   - Spring Data JPA + Flyway + Pessimistic Lock   |
+|   - Redis Cache-Aside + JWT Blacklist + Lua Limit |
 |   - Directional Order State Machine & Webhooks    |
 |   - Springdoc OpenAPI (Swagger UI)                |
-+-------------------------+-------------------------+
-                          | JDBC (HikariCP -> Supavisor Pooler)
-                          v
-+---------------------------------------------------+
-|   Database: Shared Supabase PostgreSQL            |
-|   - Storefront tables (products, orders, items)   |
-|   - Flyway-managed (admin_customer_view, logs)    |
-+---------------------------------------------------+
++------------+-------------------------+------------+
+             | JDBC (HikariCP -> Supavisor)   | Redis TLS (Lettuce, Fail-Open)
+             v                                v
++----------------------------+  +------------------------------------+
+| Shared Supabase PostgreSQL |  | Upstash Redis (Singapore, TLS)     |
+| - Storefront tables        |  | - Dashboard 60s Cache + sync lock  |
+| - Flyway views & logs      |  | - JWT jti Logout Blacklist (TTL)   |
++----------------------------+  | - Atomic Lua Sliding-Window Limit  |
+                                +------------------------------------+
 ```
+
+## Performance Benchmarks (10,000 Orders on Render Free + Supabase + Upstash)
+
+Measured live against `GET /api/admin/dashboard` (`total_orders=10,000`, `total_revenue=NT$ 41,899,710`, `DB_POOL_SIZE=5`) using [scripts/bench-dashboard.mjs](scripts/bench-dashboard.mjs) (5 timed rounds per stage after warmup, 0 payload mismatches). SQL query counts are verified in [DashboardQueryCountBaselineTest.java](backend/src/test/java/com/orderflow/integration/DashboardQueryCountBaselineTest.java) and [RedisPostgresTestcontainersIntegrationTest.java](backend/src/test/java/com/orderflow/integration/RedisPostgresTestcontainersIntegrationTest.java).
+
+| Stage & Concurrency | SQL / Request | Errors | p50 Median (5-Round Range) | p95 Median (5-Round Range) | Throughput (Range) | Primary Limiter |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| Baseline (`c=3`) | 12 (in-memory paging) | 36 / 45 (OOM) | Round 1: 6,692.13 ms | Round 1: 9,210.69 ms | Round 1: 0.4 req/s | `HHH90003004` loading 10k orders + 20k items into 512MB RAM + 12 DB RTTs |
+| Stage 1: SQL Fix (`c=3`, Cache Miss) | 6 | 0 / 45 | 1,097.42 ms (998.73–1,205.72 ms) | 1,497.40 ms (1,208.12–1,798.07 ms) | 2.7 req/s (2.2–2.8) | 6 sequential Render-to-Supabase network RTTs |
+| Stage 2: Redis Hit (`c=3`) | 0 | 0 / 45 | **298.93 ms** (298.68–399.30 ms) | **478.72 ms** (410.30–618.44 ms) | **7.0 req/s** (6.8–8.9) | Client-to-Render HTTPS RTT (~210–260 ms) + Upstash TLS |
+| Stage 1: SQL Fix (`c=5`, Cache Miss) | 6 | 0 / 75 | 1,091.88 ms (899.90–1,271.31 ms) | 1,492.21 ms (1,170.85–1,800.31 ms) | 4.2 req/s (3.2–5.0) | 6 sequential Render-to-Supabase network RTTs |
+| Stage 2: Redis Hit (`c=5`) | 0 | 0 / 75 | **397.85 ms** (396.76–494.76 ms) | **600.39 ms** (499.54–605.67 ms) | **11.5 req/s** (9.4–11.6) | Render Free 0.1 CPU + HTTPS & Upstash TLS RTT |
+
+Key optimizations applied:
+- **SQL Aggregation & Pagination**: Consolidated 7 `orders` queries and 2 `products` queries into single JPQL aggregations, and replaced `@EntityGraph` + `Pageable` (`HHH90003004`) with two-step ID pagination (`LIMIT 6` in DB).
+- **Redis Cache-Aside + Fail-Open**: Cached `DashboardMetricsResponse` (60s TTL, `sync = true` anti-stampede, Jackson serializer for Java records) with `TransactionSynchronizationManager.afterCommit()` eviction on order/product writes and automatic fallback to PostgreSQL on Redis failure.
+- **Distributed Auth & Rate Limiting**: Added JWT `jti` revocation in Redis on `/api/admin/logout` and an atomic Lua sliding-window rate limiter (`ZSET`) protecting `/api/admin/login`.
 
 ## Monorepo Layout
 
-- `backend/` — Spring Boot 3 REST API, Flyway migrations, JUnit 5 + MockMvc tests, multi-stage `Dockerfile`
+- `backend/` — Spring Boot 3 REST API, Flyway migrations, JUnit 5 + MockMvc + Testcontainers (PostgreSQL 16 & Redis 7) tests, multi-stage `Dockerfile`
 - `frontend/` — Vue 3 + Vite admin dashboard, Vitest unit tests, `vercel.json` SPA routing
-- `docker-compose.yml` — Local PostgreSQL 16 seeded with Storefront schema
+- `scripts/` — 10k-order Chinese dataset seeder (`seed-supabase-10k-orders.sql`) and zero-dependency Node.js benchmark (`bench-dashboard.mjs`)
+- `docker-compose.yml` — Local PostgreSQL 16 (seeded with Storefront schema) and Redis 7
 - `render.yaml` — Render Docker Web Service Blueprint
-- `.github/workflows/ci.yml` — GitHub Actions CI (Backend tests + JAR + Docker build, Frontend tests + `vue-tsc` + Vite build)
+- `.github/workflows/ci.yml` — GitHub Actions CI (Backend 27 tests including Testcontainers + JAR + Docker build, Frontend tests + `vue-tsc` + Vite build)
+- `.github/workflows/keep-alive.yml` — Scheduled 3-day health ping to prevent Supabase and free Redis inactivity pauses
 
 ## Local Quick Start
 
@@ -77,6 +98,6 @@ npm run dev
 
 ## Deployment (Render + Vercel)
 
-1. **Backend (Render)**: Connect this repo via `New -> Blueprint` (uses `render.yaml`) or `New -> Web Service` (Docker, Root Directory `backend`, Health Check `/actuator/health`). Configure `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `JWT_SECRET`, `CORS_ALLOWED_ORIGINS`, `DEMO_ADMIN_PASSWORD`, and `SUPABASE_URL`.
+1. **Backend (Render)**: Connect this repo via `New -> Blueprint` (uses `render.yaml`) or `New -> Web Service` (Docker, Root Directory `backend`, Health Check `/actuator/health`). Configure `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `JWT_SECRET`, `CORS_ALLOWED_ORIGINS`, `DEMO_ADMIN_PASSWORD`, `SUPABASE_URL`, `REDIS_ENABLED=true`, and `REDIS_URL` (`rediss://...` from Upstash Singapore).
 2. **Frontend (Vercel)**: Import this repo, set Root Directory to `frontend`, and set `VITE_API_BASE_URL` to your Render backend URL (e.g. `https://spring-orderflow-api.onrender.com`).
 3. Update `CORS_ALLOWED_ORIGINS` on Render to include your Vercel domain (e.g. `https://spring-orderflow.vercel.app`).

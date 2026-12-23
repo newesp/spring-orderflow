@@ -12,8 +12,18 @@ jobs:
     name: Wake Render and ping Supabase + Redis
     runs-on: ubuntu-latest
     steps:
-      - name: Call /actuator/health (triggers DB SELECT 1 and Redis PING)
+      - name: Call /actuator/health (triggers Supabase DB SELECT 1)
         run: |
           curl -fsS --retry 4 --retry-delay 20 --max-time 90 \
             https://spring-orderflow-api.onrender.com/actuator/health
           echo ""
+
+      - name: Exercise Redis Lua rate limiter (keeps Upstash / Redis Cloud active)
+        run: |
+          status=$(curl -s -o /dev/null -w "%{http_code}" -X POST \
+            -H "Content-Type: application/json" \
+            -d '{}' \
+            --max-time 30 \
+            https://spring-orderflow-api.onrender.com/api/admin/login)
+          echo "Login keep-alive HTTP status: $status"
+          test "$status" = "401" -o "$status" = "429"
