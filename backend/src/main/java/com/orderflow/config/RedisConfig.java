@@ -66,7 +66,6 @@ public class RedisConfig implements CachingConfigurer {
         RedisCacheManager delegate = RedisCacheManager.builder(connectionFactory)
                 .cacheDefaults(baseConfig)
                 .withInitialCacheConfigurations(Map.of(CacheNames.DASHBOARD_METRICS, dashboardConfig))
-                .transactionAware()
                 .build();
         delegate.initializeCaches();
 
