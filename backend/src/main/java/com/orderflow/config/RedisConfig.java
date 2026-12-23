@@ -27,6 +27,8 @@ import java.time.Duration;
 import java.util.Collection;
 import java.util.Map;
 import java.util.concurrent.Callable;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 
 @Configuration
 @EnableCaching
@@ -66,6 +68,7 @@ public class RedisConfig implements CachingConfigurer {
                 .withInitialCacheConfigurations(Map.of(CacheNames.DASHBOARD_METRICS, dashboardConfig))
                 .transactionAware()
                 .build();
+        delegate.initializeCaches();
 
         return new FailOpenCacheManager(delegate);
     }
@@ -164,13 +167,23 @@ public class RedisConfig implements CachingConfigurer {
 
         @Override
         public <T> T get(Object key, Callable<T> valueLoader) {
+            AtomicReference<T> loadedValue = new AtomicReference<>();
+            AtomicBoolean wasLoaded = new AtomicBoolean(false);
             try {
-                return delegate.get(key, valueLoader);
+                return delegate.get(key, () -> {
+                    T val = valueLoader.call();
+                    loadedValue.set(val);
+                    wasLoaded.set(true);
+                    return val;
+                });
             } catch (ValueRetrievalException ex) {
                 throw ex;
             } catch (RuntimeException ex) {
                 log.warn("Redis cache '{}' sync-get failed for key '{}'; falling back to DB: {}",
                         getName(), key, ex.getMessage());
+                if (wasLoaded.get()) {
+                    return loadedValue.get();
+                }
                 try {
                     return valueLoader.call();
                 } catch (Exception loaderEx) {
