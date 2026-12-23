@@ -36,6 +36,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @SpringBootTest(properties = {
+        "spring.flyway.baseline-version=0",
         "spring.jpa.properties.hibernate.generate_statistics=true",
         "app.redis.enabled=true",
         "app.redis.dashboard-cache-ttl-seconds=60",

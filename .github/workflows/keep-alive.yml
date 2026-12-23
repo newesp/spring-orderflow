@@ -1,0 +1,19 @@
+name: Keep Alive (Supabase & Redis)
+
+on:
+  schedule:
+    # Run every 3 days at 04:00 UTC to prevent Supabase (7-day) and free Redis (14-day) inactivity pauses
+    # without consuming Render Free's 750h/month budget.
+    - cron: "0 4 */3 * *"
+  workflow_dispatch:
+
+jobs:
+  ping-health:
+    name: Wake Render and ping Supabase + Redis
+    runs-on: ubuntu-latest
+    steps:
+      - name: Call /actuator/health (triggers DB SELECT 1 and Redis PING)
+        run: |
+          curl -fsS --retry 4 --retry-delay 20 --max-time 90 \
+            https://spring-orderflow-api.onrender.com/actuator/health
+          echo ""
