@@ -40,7 +40,7 @@ management:
       show-details: when_authorized
   health:
     redis:
-      enabled: ${REDIS_ENABLED:false}
+      enabled: ${REDIS_HEALTH_CHECK:false}
 
 springdoc:
   api-docs:
