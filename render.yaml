@@ -35,7 +35,7 @@ services:
       - key: DEMO_WEBHOOK_URL
         sync: false
       - key: REDIS_ENABLED
-        value: "false"
+        sync: false
       - key: REDIS_URL
         sync: false
       - key: DASHBOARD_CACHE_TTL_SECONDS
